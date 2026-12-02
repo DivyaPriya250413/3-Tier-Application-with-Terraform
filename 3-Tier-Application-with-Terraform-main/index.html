@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Three-Tier Architecture using Terraform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink:#14213d; --ink2:#1d2e55; --paper:#f4f6fb; --card:#ffffff; --line:#dfe5f1;
+      --tf:#7B42BC; --tfd:#5a2ea0; --tfl:#efe9fa; --aws:#FF9900; --ans:#EE0000;
+      --live:#12a37a; --livebg:#e3f6ef; --muted:#5b6785;
+      --display:"Bricolage Grotesque","Segoe UI",Arial,sans-serif;
+      --body:"IBM Plex Sans","Segoe UI",Arial,sans-serif;
+      --mono:"IBM Plex Mono",Consolas,monospace;
+      --script:"Dancing Script","Brush Script MT","Segoe Script",cursive;
+    }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body {
+      margin:0; font-family:var(--body); color:var(--ink); line-height:1.6;
+      background-color:var(--paper);
+      background-image:
+        linear-gradient(rgba(20,33,61,.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(20,33,61,.045) 1px, transparent 1px);
+      background-size:32px 32px;
+    }
+    .wrap { max-width:1080px; margin:0 auto; padding:0 22px; }
+
+    /* Header: blueprint-style band */
+    header {
+      color:#fff; padding:56px 0 96px;
+      background-color:var(--ink);
+      background-image:
+        linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px),
+        linear-gradient(135deg, var(--ink) 0%, var(--ink2) 60%, #3b2a73 100%);
+      background-size:32px 32px, 32px 32px, auto;
+      border-bottom:6px solid var(--tf);
+    }
+    header .wrap { display:flex; flex-wrap:wrap; gap:36px; align-items:center; justify-content:space-between; }
+    h1 { margin:0; font-family:var(--display); font-weight:800; font-size:clamp(2rem,5vw,3.3rem); line-height:1.08; letter-spacing:-.02em; max-width:15em; }
+    header p { margin:14px 0 0; color:#c9d2f0; font-size:1.05rem; }
+
+    /* The one bold element: the name sticker */
+    .tag {
+      background:#fff; color:var(--ink); border-radius:14px; overflow:hidden; text-align:center;
+      min-width:250px; transform:rotate(-2deg);
+      box-shadow:8px 8px 0 var(--aws);
+    }
+    .tag small { display:block; background:var(--ans); color:#fff; font-weight:600; letter-spacing:.12em; padding:6px 10px; font-size:.72rem; }
+    .tag strong { display:block; font-family:var(--script); font-weight:700; font-size:2.7rem; line-height:1.15; padding:10px 18px 0; color:var(--tfd); }
+    .tag span { display:block; font-size:.88rem; color:var(--muted); padding:0 18px 16px; }
+
+    /* Main content overlaps header */
+    main { margin-top:-52px; padding-bottom:12px; position:relative; }
+    section {
+      background:var(--card); border:1px solid var(--line); border-radius:18px;
+      padding:26px; margin-bottom:24px; box-shadow:0 12px 32px rgba(20,33,61,.08);
+    }
+    h2 { margin:0 0 16px; font-family:var(--display); font-weight:600; font-size:1.45rem; letter-spacing:-.01em; display:flex; align-items:center; gap:12px; }
+    h2::before { content:""; width:30px; height:6px; border-radius:3px; background:var(--tf); flex:none; }
+
+    img { max-width:100%; height:auto; border-radius:12px; display:block; border:1px solid var(--line); background:#fff; }
+
+    /* Live status strip */
+    .status { display:flex; flex-wrap:wrap; gap:18px; align-items:center; justify-content:space-between; border-left:6px solid var(--live); padding-left:24px; }
+    .status > div { position:relative; }
+    .status > div::before {
+      content:""; position:absolute; left:-17px; top:.55em; width:10px; height:10px; border-radius:50%;
+      background:var(--live); animation:pulse 2s ease-out infinite;
+    }
+    .status b { font-family:var(--mono); font-weight:500; font-size:.92em; background:var(--livebg); color:#0a7557; padding:2px 8px; border-radius:6px; }
+    @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(18,163,122,.55); } 100% { box-shadow:0 0 0 12px rgba(18,163,122,0); } }
+
+    .btn {
+      display:inline-block; background:var(--aws); color:var(--ink); font-weight:600; padding:12px 22px;
+      border-radius:999px; text-decoration:none; box-shadow:0 4px 0 #c97800; transition:transform .15s, box-shadow .15s;
+    }
+    .btn:hover { transform:translateY(2px); box-shadow:0 2px 0 #c97800; }
+    .btn:active { transform:translateY(4px); box-shadow:0 0 0 #c97800; }
+
+    .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:22px; align-items:start; }
+    .cap { color:var(--muted); font-size:.92rem; margin-top:10px; }
+
+    /* Steps */
+    ol { list-style:none; counter-reset:step; margin:14px 0 0; padding:0; }
+    ol li { counter-increment:step; position:relative; padding:8px 0 8px 44px; }
+    ol li::before {
+      content:counter(step); position:absolute; left:0; top:6px; width:30px; height:30px; border-radius:50%;
+      background:var(--tf); color:#fff; font-weight:600; font-size:.9rem; display:grid; place-items:center;
+    }
+    code { font-family:var(--mono); font-size:.88em; background:var(--tfl); color:var(--tfd); padding:2px 7px; border-radius:6px; }
+
+    /* Footer */
+    footer { background:var(--ink); color:#aab4d6; text-align:center; padding:40px 22px 48px; margin-top:36px; border-top:6px solid var(--aws); }
+    footer b { color:#fff; font-family:var(--script); font-weight:700; font-size:1.7rem; }
+    footer .links { display:flex; flex-wrap:wrap; gap:12px; justify-content:center; margin:20px 0; }
+    footer a.link { background:var(--tf); color:#fff; text-decoration:none; padding:11px 22px; border-radius:999px; font-weight:600; border:2px solid var(--tf); transition:background .15s, transform .15s; }
+    footer a.link:hover { background:#8f56d1; border-color:#8f56d1; transform:translateY(-2px); }
+    footer a.link:nth-child(2) { background:transparent; border-color:#6c7aa8; color:#dfe5ff; }
+    footer a.link:nth-child(2):hover { background:rgba(255,255,255,.08); border-color:#fff; }
+    footer small { font-family:var(--mono); font-size:.8rem; word-break:break-all; }
+
+    a:focus-visible { outline:3px solid var(--aws); outline-offset:3px; }
+    @media (max-width:600px) { .tag { transform:none; } header { padding:40px 0 84px; } }
+    @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } html { scroll-behavior:auto; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div>
+        <h1>Three-Tier Architecture using Terraform</h1>
+        <p>Highly Available on AWS &bull; Web &rarr; App &rarr; Database &bull; Built with HCL</p>
+      </div>
+      <div class="tag">
+        <small>HELLO, MY NAME IS</small>
+        <strong>Divyapriya</strong>
+        <span>Associate Cloud Engineer &bull; AWS &amp; DevOps</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="status">
+      <div>
+        This page is served by web instance <b>__INSTANCE_ID__</b> in <b>__AZ__</b>.<br>
+        Refresh the page to watch the load balancer switch between instances and Availability Zones.
+      </div>
+      <a class="btn" href="/app/">Call the App Tier &rarr;</a>
+    </section>
+
+    <section>
+      <h2>Three Tier using Terraform</h2>
+      <img src="three-tier-terraform-info.png" alt="Three-tier architecture using Terraform with information about Terraform">
+    </section>
+
+    <section>
+      <h2>Terraform vs Ansible</h2>
+      <div class="grid">
+        <div>
+          <img src="terraform-vs-ansible.png" alt="Comparison of Terraform and Ansible">
+          <div class="cap">Terraform provisions the infrastructure. Ansible configures what runs on it.</div>
+        </div>
+        <div>
+          <img src="terraform-vs-ansible.gif" alt="Animation: Terraform builds infrastructure, Ansible configures servers">
+          <div class="cap">Terraform = BUILD, Ansible = CONFIGURE.</div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>How HCL builds infrastructure</h2>
+      <div class="grid">
+        <div>
+          <img src="hcl-builds-infrastructure.gif" alt="Animation: HCL code, terraform init, plan and apply creating AWS resources">
+        </div>
+        <div>
+          <p>HCL (HashiCorp Configuration Language) describes the end state you want. Terraform works out the steps.</p>
+          <ol>
+            <li>Write <code>.tf</code> files in HCL (VPC, subnets, ALB, ASG, RDS).</li>
+            <li><code>terraform init</code> downloads the AWS provider.</li>
+            <li><code>terraform plan</code> previews what will be created.</li>
+            <li><code>terraform apply</code> builds it on AWS.</li>
+            <li><code>terraform destroy</code> removes everything.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div>Created by <b>Divyapriya</b></div>
+    <div class="links">
+      <a class="link" href="https://github.com/DivyaPriya250413" target="_blank" rel="noopener">GitHub</a>
+      <a class="link" href="https://github.com/DivyaPriya250413/3-Tier-Application-with-Terraform" target="_blank" rel="noopener">GitHub Repo</a>
+      <a class="link" href="https://www.linkedin.com/in/divya-priya2026" target="_blank" rel="noopener">LinkedIn</a>
+    </div>
+    <small>Repo: https://github.com/DivyaPriya250413/3-Tier-Application-with-Terraform.git</small>
+  </footer>
+</body>
+</html>
